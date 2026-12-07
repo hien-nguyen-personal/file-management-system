@@ -1,3 +1,6 @@
+#ifndef BLOCK_H
+#define BLOCK_H
+
 union block {
     struct { 
         int back; 
@@ -23,3 +26,9 @@ union block {
 union block create_directory(int back, int frwd); 
 
 union block create_file(int backf, int frwdf);
+
+void print_block(union block *block);
+
+int validate_block_layout(void);
+
+#endif

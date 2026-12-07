@@ -1,13 +1,7 @@
 #include "headers/block.h"
 #include "headers/sector_number.h"
-
-typedef struct { 
-    union block sectors[100]; 
-    SectorNumber freeSectors[99]; 
-    SectorNumber *currentSector;
-    union block *currentDirectory;
-    union block *openFile; 
-} Disk;
+#include "headers/disk.h"
+#include <stddef.h>
 
 static void initialize_root_directory(Disk *disk) {
     union block root = create_directory(-1, -1);
@@ -38,6 +32,10 @@ void set_open_file(Disk *disk, union block *file) {
 
 void set_current_directory(Disk *disk, union block *directory) {
     disk->currentDirectory = directory;
+}
+
+void print_directory(union block *directory) {
+    print_block(directory);
 }
 
 void initialize_disk(Disk *disk) {
