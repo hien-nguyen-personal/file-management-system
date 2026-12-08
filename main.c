@@ -2,12 +2,6 @@
 #include <string.h>
 #include "headers/disk.h"  
 #include "headers/block.h"
-
-
-void print_dir() {
-    printf("printing dir\n");
-}
-
 void get_user_input(Disk *disk) {
 
     char input[100];
@@ -20,7 +14,19 @@ void get_user_input(Disk *disk) {
         if (strcmp(input, "EXIT\n") == 0) {
             break;
         } else if (strncmp (input, "CREATE ", 7) == 0) {
-            printf("Creating \n");
+            char *type = strtok(input + 7, " \t\n");
+            char *name = strtok(NULL, " \t\n"); 
+            char *leftover = strtok(NULL, "\t\n");
+
+            if (type == NULL || name == NULL || leftover != NULL) {
+                printf("Invalid type or name or leftover characters.");
+            } else if (strcmp(type, "U") == 0) {
+                create_file_entry(disk, name);
+            } else if (strcmp(type, "D") == 0) {    
+                create_directory_entry(disk, name);
+            } else {
+                printf("Invalid entry type.");
+            }
         } else if (strncmp(input, "OPEN ", 5) == 0) {
 
         } else if (strncmp(input, "DELETE ", 7) == 0) {
@@ -34,11 +40,11 @@ void get_user_input(Disk *disk) {
         } else if (strncmp(input, "SEEK ", 5) == 0) {
 
         } else if (strncmp(input, "DIR", 3) == 0) {
-            print_dir();
+            print_directory(disk->currentDirectory);
         } else if (strncmp(input, "CD ", 3) == 0) { 
 
         } else if (strncmp(input, "ROOT", 4) == 0) {
-
+            set_root(disk);
         } else { 
             printf("Invalid command. Please try again.\n");
         }
