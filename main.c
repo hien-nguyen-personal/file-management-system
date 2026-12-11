@@ -2,8 +2,9 @@
 #include <string.h>
 #include "headers/disk.h"  
 #include "headers/block.h"
-void get_user_input(Disk *disk) {
 
+
+void get_user_input(Disk *disk) {
     char input[100];
 
     while (1) {
@@ -28,7 +29,17 @@ void get_user_input(Disk *disk) {
                 printf("Invalid entry type.");
             }
         } else if (strncmp(input, "OPEN ", 5) == 0) {
+            char *mode = strtok(input + 5, " \t\n");
+            char *name = strtok(NULL, " \t\n");
+            char *leftover = strtok(NULL, " \t\n");
 
+            if (mode == NULL || name == NULL || leftover != NULL || strlen(mode) != 1 || strlen(name) > 8) {
+                printf("Invalid OPEN command.\n");
+            } else if (strcmp(mode, "I") == 0 || strcmp(mode, "O") == 0 || strcmp(mode, "U") == 0) {
+                open_file(disk, name, mode[0]);
+            } else {
+                printf("Invalid OPEN mode.\n");
+            }
         } else if (strncmp(input, "DELETE ", 7) == 0) {
             char *name = strtok(input + 7, " \t\n");
             char *leftover = strtok(NULL, " \t\n");

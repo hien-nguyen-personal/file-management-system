@@ -36,7 +36,7 @@ void create_directory_entry(Disk *disk, const char *name);
 
 void print_directory(Disk *disk);
 
-// Functions for open file information
+// Functions for open file information and opening a file
 void initialize_open_file_state(Disk *disk); 
 int file_is_open(Disk *disk); 
 int file_allows_read(Disk *disk); 
@@ -50,6 +50,7 @@ int open_file_matches(Disk *disk, union block *directory_sector, int entry_index
 int get_open_file_position(Disk *disk);
 void set_open_file_position(Disk *disk, int position);
 int move_open_file_position(Disk *disk, int amount);
+int open_file(Disk *disk, const char *name, char mode);
 
 // Functions for deletion of a file/subdirectory 
 int find_entry(Disk *disk, const char *name, union block **parent_sector, int *entry_index);

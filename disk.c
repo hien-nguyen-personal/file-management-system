@@ -108,6 +108,45 @@ int move_open_file_position(Disk *disk, int amount) {
     return 1;
 }
 
+int open_file(Disk *disk, const char *name, char mode) {
+    if (file_is_open(disk)) {
+        printf("Unable to open file, another file is already open.\n");
+        return 0;
+    }
+
+    union block *directory_sector = NULL;
+    int entry_index = -1;
+
+    if (!find_entry(disk, name, &directory_sector, &entry_index)) {
+        printf("Unable to open file, entry does not exist.\n");
+        return 0;
+    }
+
+    if (directory_sector->directory.dir[entry_index].type != 'U') {
+        printf("Unable to open file, entry is a directory.\n");
+        return 0;
+    }
+
+    short file_size =
+        directory_sector->directory.dir[entry_index].size;
+
+    int initial_position = 0;
+    if (mode == 'O') {
+        initial_position = file_size;
+    }
+
+    set_open_file(
+        disk,
+        directory_sector,
+        entry_index,
+        mode,
+        initial_position
+    );
+
+    printf("Successfully opened file.\n");
+    return 1;
+}
+
 int find_entry(Disk *disk, const char *name, union block **parent_sector, int *entry_index) {
     union block *directory = disk->currentDirectory;
 
