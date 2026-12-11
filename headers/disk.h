@@ -15,7 +15,7 @@ typedef struct {
 
 void initialize_disk(Disk *disk);
 void set_root(Disk *disk);
-void print_directory(union block *directory);
+void print_directory(Disk *disk);
 void build_free_list(Disk *disk);
 int allocate_sector(Disk *disk);
 int insert_free_sector(Disk *disk, int sector_number);

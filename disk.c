@@ -39,8 +39,18 @@ void set_root(Disk *disk) {
     disk->currentDirectory = &disk->sectors[0];
 }
 
-void print_directory(union block *directory) {
-    print_block(directory);
+void print_directory(Disk *disk) {
+    union block *directory = disk->currentDirectory;
+
+    while (directory != NULL) {
+        print_block(directory);
+
+        if (directory->directory.frwd <= 0) {
+            break;
+        }
+
+        directory = &disk->sectors[directory->directory.frwd];
+    }
 }
 
 void initialize_disk(Disk *disk) {
@@ -58,6 +68,49 @@ int find_free_entry(union block *block) {
         }
     }
     return -1;
+}
+
+static union block *find_last_directory_sector(Disk *disk) {
+    union block *directory = disk->currentDirectory;
+
+    while (directory->directory.frwd > 0) {
+        directory = &disk->sectors[directory->directory.frwd];
+    }
+
+    return directory;
+}
+
+static int directory_name_exists(Disk *disk, const char *name) {
+    union block *directory = disk->currentDirectory;
+
+    while (directory != NULL) {
+        for (int i = 0; i < 25; i++) {
+            if (directory->directory.dir[i].type != 'F' &&
+                strcmp(name, directory->directory.dir[i].name) == 0) {
+                return 1;
+            }
+        }
+
+        if (directory->directory.frwd <= 0) {
+            break;
+        }
+
+        directory = &disk->sectors[directory->directory.frwd];
+    }
+
+    return 0;
+}
+
+static void set_directory_entry(union block *directory,
+                                int entry_number,
+                                char type,
+                                const char *name,
+                                int link) {
+    directory->directory.dir[entry_number].type = type;
+    strcpy(directory->directory.dir[entry_number].name, name);
+    directory->directory.dir[entry_number].link = link;
+    directory->directory.dir[entry_number].size = 0;
+    directory->directory.free--;
 }
 
 int allocate_sector(Disk *disk) {
@@ -100,144 +153,78 @@ int insert_free_sector(Disk *disk, int sector_number) {
 }
 
 void create_file_entry(Disk *disk, const char *name) {
-    union block *directory = disk->currentDirectory;
-
-    while (directory->directory.frwd > 0) { 
-        directory = &disk->sectors[directory->directory.frwd];
+    if (directory_name_exists(disk, name)) {
+        printf("Unable to create file, duplicate name exists.\n");
+        return;
     }
 
-    if (directory->directory.free > 0) { 
+    union block *directory = find_last_directory_sector(disk);
+    int entry_number = find_free_entry(directory);
 
-        // Check for duplicate names
-        int duplicates = 0;
-        for (int i = 0; i < 25; i++) {
-            if (strcmp(name, directory->directory.dir[i].name) == 0) {
-                duplicates = 1;
-                break;
-            }
-        }
-
-        if (duplicates == 1) { 
-            printf("Unable to create file, duplicate name exists.\n"); 
-        } else { 
-            int entry_number = find_free_entry(directory);
-
-            if (entry_number == -1) { 
-                printf("Unable to create subdirectory, no more directory entries.\n");
-            } else { 
-                directory->directory.dir[entry_number].type = 'U';
-                strcpy(directory->directory.dir[entry_number].name, name);
-                directory->directory.dir[entry_number].link = 0;
-                directory->directory.dir[entry_number].size = 0;
-
-                directory->directory.free = directory->directory.free - 1;
-                printf("Successfully created file\n");
-            }
-        }
-    } else { 
-        int sector_number = allocate_sector(disk); 
-
-        if (sector_number == -1) {
-            printf("Unable to create subdirectory, no more free sectors.\n"); 
-        } else { 
-            // Extend sector to next available block and link accordingly 
-            int last_sector = (int) (directory - disk->sectors);
-            disk->sectors[sector_number] = create_directory(last_sector, 0); 
-            directory->directory.frwd = sector_number;
-
-            // Move current sector to the next block 
-            directory = &disk->sectors[directory->directory.frwd];
-
-            // Create empty entry
-            directory->directory.dir[0].type = 'U';
-            strcpy(directory->directory.dir[0].name, name);
-            directory->directory.dir[0].link = 0; 
-            directory->directory.dir[0].size = 0;
-
-            directory->directory.free = directory->directory.free - 1;
-
-            printf("Successfully created file\n");
-
-        }
+    if (entry_number >= 0) {
+        set_directory_entry(directory, entry_number, 'U', name, 0);
+        printf("Successfully created file\n");
+        return;
     }
+
+    int extension_sector = allocate_sector(disk);
+    if (extension_sector == -1) {
+        printf("Unable to create file, no more free sectors.\n");
+        return;
+    }
+
+    int last_sector = (int)(directory - disk->sectors);
+    disk->sectors[extension_sector] = create_directory(last_sector, 0);
+    directory->directory.frwd = extension_sector;
+
+    directory = &disk->sectors[extension_sector];
+    set_directory_entry(directory, 0, 'U', name, 0);
+    printf("Successfully created file\n");
 }
 
 void create_directory_entry(Disk *disk, const char *name) {
-    union block *directory = disk->currentDirectory;
-
-    while (directory->directory.frwd > 0) { 
-        directory = &disk->sectors[directory->directory.frwd];
+    if (directory_name_exists(disk, name)) {
+        printf("Unable to create subdirectory, duplicate name exists.\n");
+        return;
     }
 
-    if (directory->directory.free > 0) {
+    union block *directory = find_last_directory_sector(disk);
+    int entry_number = find_free_entry(directory);
 
-        // Check for duplicate names
-        int duplicates = 0;
-        for (int i = 0; i < 25; i++) {
-            if (strcmp(name, directory->directory.dir[i].name) == 0) {
-                duplicates = 1;
-                break;
-            }
+    if (entry_number >= 0) {
+        int child_sector = allocate_sector(disk);
+        if (child_sector == -1) {
+            printf("Unable to create subdirectory, no more free sectors.\n");
+            return;
         }
 
-        if (duplicates == 1) {
-            printf("Unable to create subdirectory, duplicate name exists.\n");
-        } else {
-            int entry_number = find_free_entry(directory);
-    
-            if (entry_number == -1) {
-                printf("Unable to create subdirectory, no more directory entries.\n");
-            } else {
-                int sector_number = allocate_sector(disk);
-
-                if (sector_number != -1) {
-                    directory->directory.dir[entry_number].type = 'D';
-                    strcpy(directory->directory.dir[entry_number].name, name);
-                    directory->directory.dir[entry_number].link = sector_number;
-                    directory->directory.dir[entry_number].size = 0;
-
-                    disk->sectors[sector_number] = create_directory(-1, 0);
-
-                    directory->directory.free = directory->directory.free - 1;
-                    printf("Successfully created subdirectory\n");
-                } else { 
-                    printf("Unable to create subdirectory, no more free sectors.\n");
-                }
-            }
-            
-        }
-    } else {
-        int sector_number = allocate_sector(disk); 
-
-        if (sector_number == -1) {
-            printf("Unable to create subdirectory, no more free sectors.\n"); 
-        } else { 
-            int last_sector = (int) (directory - disk->sectors);
-
-            disk->sectors[sector_number] = create_directory(last_sector, 0); 
-            directory->directory.frwd = sector_number;
-
-            directory = &disk->sectors[directory->directory.frwd];
-
-            int new_sector = allocate_sector(disk); 
-
-            if (new_sector == -1) { 
-                printf("Unable to create subdirectory, no more free sectors after extension.\n"); 
-            } else { 
-                directory->directory.dir[0].type = 'D';
-                strcpy(directory->directory.dir[0].name, name);
-                directory->directory.dir[0].link = new_sector; 
-                directory->directory.dir[0].size = 0;
-
-                disk->sectors[new_sector] = create_directory(-1, 0);
-
-                directory->directory.free = directory->directory.free - 1;
-                printf("Successfully created subdirectory\n");
-            }
-            
-            
-        }
+        disk->sectors[child_sector] = create_directory(-1, 0);
+        set_directory_entry(directory, entry_number, 'D', name, child_sector);
+        printf("Successfully created subdirectory\n");
+        return;
     }
+
+    int extension_sector = allocate_sector(disk);
+    if (extension_sector == -1) {
+        printf("Unable to create subdirectory, no more free sectors.\n");
+        return;
+    }
+
+    int child_sector = allocate_sector(disk);
+    if (child_sector == -1) {
+        insert_free_sector(disk, extension_sector);
+        printf("Unable to create subdirectory, not enough free sectors.\n");
+        return;
+    }
+
+    int last_sector = (int)(directory - disk->sectors);
+    disk->sectors[extension_sector] = create_directory(last_sector, 0);
+    directory->directory.frwd = extension_sector;
+
+    disk->sectors[child_sector] = create_directory(-1, 0);
+    directory = &disk->sectors[extension_sector];
+    set_directory_entry(directory, 0, 'D', name, child_sector);
+    printf("Successfully created subdirectory\n");
 }
 
 

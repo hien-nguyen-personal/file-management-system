@@ -16,10 +16,10 @@ void get_user_input(Disk *disk) {
         } else if (strncmp (input, "CREATE ", 7) == 0) {
             char *type = strtok(input + 7, " \t\n");
             char *name = strtok(NULL, " \t\n"); 
-            char *leftover = strtok(NULL, "\t\n");
+            char *leftover = strtok(NULL, " \t\n");
 
-            if (type == NULL || name == NULL || leftover != NULL) {
-                printf("Invalid type or name or leftover characters.");
+            if (type == NULL || name == NULL || leftover != NULL || strlen(name) > 8) {
+                printf("Invalid CREATE command or name.\n");
             } else if (strcmp(type, "U") == 0) {
                 create_file_entry(disk, name);
             } else if (strcmp(type, "D") == 0) {    
@@ -40,7 +40,7 @@ void get_user_input(Disk *disk) {
         } else if (strncmp(input, "SEEK ", 5) == 0) {
 
         } else if (strncmp(input, "DIR", 3) == 0) {
-            print_directory(disk->currentDirectory);
+            print_directory(disk);
         } else if (strncmp(input, "CD ", 3) == 0) { 
 
         } else if (strncmp(input, "ROOT", 4) == 0) {
