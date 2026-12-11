@@ -47,8 +47,8 @@ void get_user_input(Disk *disk) {
             char *name = strtok(input + 7, " \t\n");
             char *leftover = strtok(NULL, " \t\n");
 
-            if (name == NULL || leftover != NULL) {
-                printf("Invalid DELETE command.\n");
+            if (name == NULL || leftover != NULL || strlen(name) > 8) {
+                printf("Invalid DELETE command or name.\n");
             } else {
                 delete_entry(disk, name);
             }
@@ -135,7 +135,14 @@ void get_user_input(Disk *disk) {
                 }
             }
         } else if (strncmp(input, "DIR", 3) == 0) {
-            print_directory(disk);
+            char *command = strtok(input, " \t\n");
+            char *leftover = strtok(NULL, " \t\n");
+
+            if (command == NULL || strcmp(command, "DIR") != 0 || leftover != NULL) {
+                printf("Invalid DIR command.\n");
+            } else {
+                print_directory(disk);
+            }
         } else if (strncmp(input, "CD ", 3) == 0) {
             char *name = strtok(input + 3, " \t\n");
             char *leftover = strtok(NULL, " \t\n");
@@ -146,14 +153,21 @@ void get_user_input(Disk *disk) {
                 change_directory(disk, name);
             }
         } else if (strncmp(input, "ROOT", 4) == 0) {
-            set_root(disk);
+            char *command = strtok(input, " \t\n");
+            char *leftover = strtok(NULL, " \t\n");
+
+            if (command == NULL || strcmp(command, "ROOT") != 0 || leftover != NULL) {
+                printf("Invalid ROOT command.\n");
+            } else {
+                set_root(disk);
+            }
         } else { 
             printf("Invalid command. Please try again.\n");
         }
     }
 }
 
-int main() { 
+int main(void) { 
 
     if (!validate_block_layout()) {
         return 1;
