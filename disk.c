@@ -147,6 +147,103 @@ int open_file(Disk *disk, const char *name, char mode) {
     return 1;
 }
 
+int close_file(Disk *disk) {
+    if (!file_is_open(disk)) {
+        printf("Unable to close file, no file is open.\n");
+        return 0;
+    }
+
+    clear_open_file(disk);
+    printf("Successfully closed file.\n");
+    return 1;
+}
+
+int read_file(Disk *disk, int requested_bytes) {
+    if (!file_is_open(disk)) {
+        printf("Unable to read, no file is open.\n");
+        return 0;
+    }
+
+    if (!file_allows_read(disk)) {
+        printf("Unable to read, file was not opened for reading.\n");
+        return 0;
+    }
+
+    union block *directory_sector = get_open_file_directory(disk);
+    int entry_index = get_open_file_entry_index(disk);
+
+    if (directory_sector == NULL ||
+        entry_index < 0 ||
+        entry_index >= 25) {
+        printf("Unable to read, open-file state is invalid.\n");
+        return 0;
+    }
+
+    int file_size = directory_sector->directory.dir[entry_index].size;
+    int position = get_open_file_position(disk);
+
+    if (position >= file_size) {
+        printf("End of file has already been reached.\n");
+        return 0;
+    }
+
+    int remaining_bytes = file_size - position;
+    int bytes_to_read = requested_bytes;
+
+    if (bytes_to_read > remaining_bytes) {
+        bytes_to_read = remaining_bytes;
+    }
+
+    int sector_number = directory_sector->directory.dir[entry_index].link;
+    int sectors_to_skip = position / 504;
+    int offset = position % 504;
+
+    for (int i = 0; i < sectors_to_skip; i++) {
+        if (sector_number <= 0 || sector_number >= 100) {
+            printf("Unable to read, file data chain is invalid.\n");
+            return 0;
+        }
+
+        sector_number =
+            disk->sectors[sector_number].data.frwdf;
+    }
+
+    int bytes_read = 0;
+
+    while (bytes_read < bytes_to_read) {
+        if (sector_number <= 0 || sector_number >= 100) {
+            printf("Unable to read, file data chain is invalid.\n");
+            return bytes_read;
+        }
+
+        int available_in_sector = 504 - offset;
+        int remaining_to_read = bytes_to_read - bytes_read;
+        int chunk_size = available_in_sector;
+
+        if (chunk_size > remaining_to_read) {
+            chunk_size = remaining_to_read;
+        }
+
+        fwrite(&disk->sectors[sector_number].data.userdata[offset], 1, chunk_size, stdout);
+
+        bytes_read += chunk_size;
+        offset = 0;
+
+        if (bytes_read < bytes_to_read) {
+            sector_number = disk->sectors[sector_number].data.frwdf;
+        }
+    }
+
+    move_open_file_position(disk, bytes_read);
+    putchar('\n');
+
+    if (bytes_read < requested_bytes) {
+        printf("File ended before all requested bytes could be returned.\n");
+    }
+
+    return bytes_read;
+}
+
 int find_entry(Disk *disk, const char *name, union block **parent_sector, int *entry_index) {
     union block *directory = disk->currentDirectory;
 

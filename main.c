@@ -1,5 +1,8 @@
 #include <stdio.h>
 #include <string.h>
+#include <errno.h>
+#include <limits.h>
+#include <stdlib.h>
 #include "headers/disk.h"  
 #include "headers/block.h"
 
@@ -50,9 +53,35 @@ void get_user_input(Disk *disk) {
                 delete_entry(disk, name);
             }
         } else if (strncmp(input, "CLOSE", 5) == 0) { 
+            char *command = strtok(input, " \t\n");
+            char *leftover = strtok(NULL, " \t\n");
 
+            if (command == NULL ||
+                strcmp(command, "CLOSE") != 0 ||
+                leftover != NULL) {
+                printf("Invalid CLOSE command.\n");
+            } else {
+                close_file(disk);
+            }
         } else if (strncmp(input, "READ ", 5) == 0) {
+            char *number_token = strtok(input + 5, " \t\n");
+            char *leftover = strtok(NULL, " \t\n");
 
+            if (number_token == NULL || leftover != NULL) {
+                printf("Invalid READ command.\n");
+            } else {
+                char *end_pointer = NULL;
+                errno = 0;
+
+                long requested_bytes =
+                    strtol(number_token, &end_pointer, 10);
+
+                if (errno == ERANGE || end_pointer == number_token || *end_pointer != '\0' || requested_bytes <= 0 ||  requested_bytes > INT_MAX) {
+                    printf("READ amount must be greater than 0.\n");
+                } else {
+                    read_file(disk, (int)requested_bytes);
+                }
+            }
         } else if (strncmp(input, "WRITE ", 6) == 0) {
 
         } else if (strncmp(input, "SEEK ", 5) == 0) {
