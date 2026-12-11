@@ -108,6 +108,118 @@ int move_open_file_position(Disk *disk, int amount) {
     return 1;
 }
 
+int find_entry(Disk *disk, const char *name, union block **parent_sector, int *entry_index) {
+    union block *directory = disk->currentDirectory;
+
+    while (directory != NULL) {
+        for (int i = 0; i < 25; i++) {
+            if (directory->directory.dir[i].type != 'F' &&
+                strcmp(directory->directory.dir[i].name, name) == 0) {
+                *parent_sector = directory;
+                *entry_index = i;
+                return 1;
+            }
+        }
+
+        if (directory->directory.frwd <= 0) {
+            break;
+        }
+
+        directory = &disk->sectors[directory->directory.frwd];
+    }
+
+    return 0;
+}
+
+void release_file_data(Disk *disk, int first_sector) {
+    int sector_number = first_sector;
+
+    while (sector_number > 0) {
+        int next_sector =
+            disk->sectors[sector_number].data.frwdf;
+
+        insert_free_sector(disk, sector_number);
+        sector_number = next_sector;
+    }
+}
+
+int directory_is_empty(Disk *disk, int first_sector) {
+    if (first_sector <= 0) {
+        return 0;
+    }
+
+    int sector_number = first_sector;
+
+    while (sector_number > 0) {
+        union block *directory = &disk->sectors[sector_number];
+
+        for (int i = 0; i < 25; i++) {
+            if (directory->directory.dir[i].type != 'F') {
+                return 0;
+            }
+        }
+
+        sector_number = directory->directory.frwd;
+    }
+
+    return 1;
+}
+
+void release_directory_chain(Disk *disk, int first_sector) {
+    int sector_number = first_sector;
+
+    while (sector_number > 0) {
+        int next_sector =
+            disk->sectors[sector_number].directory.frwd;
+
+        insert_free_sector(disk, sector_number);
+        sector_number = next_sector;
+    }
+}
+
+void clear_directory_entry(union block *parent_sector, int entry_index) {
+    parent_sector->directory.dir[entry_index].type = 'F';
+    parent_sector->directory.dir[entry_index].name[0] = '\0';
+    parent_sector->directory.dir[entry_index].link = 0;
+    parent_sector->directory.dir[entry_index].size = 0;
+    parent_sector->directory.free++;
+}
+
+void delete_entry(Disk *disk, const char *name) {
+    union block *parent_sector = NULL;
+    int entry_index = -1;
+
+    if (!find_entry(disk, name, &parent_sector, &entry_index)) {
+        printf("Unable to delete, entry does not exist.\n");
+        return;
+    }
+
+    if (open_file_matches(disk, parent_sector, entry_index)) {
+        printf("Unable to delete, file is currently open.\n");
+        return;
+    }
+
+    char type = parent_sector->directory.dir[entry_index].type;
+    int first_sector = parent_sector->directory.dir[entry_index].link;
+
+    if (type == 'U') {
+        release_file_data(disk, first_sector);
+    } else if (type == 'D') {
+        if (!directory_is_empty(disk, first_sector)) {
+            printf("Unable to delete, subdirectory is not empty.\n");
+            return;
+        }
+
+        release_directory_chain(disk, first_sector);
+    } else {
+        printf("Unable to delete, invalid entry type.\n");
+        return;
+    }
+
+    clear_directory_entry(parent_sector, entry_index);
+    printf("Successfully deleted %s.\n", name);
+}
+
 void set_current_directory(Disk *disk, union block *directory) {
     disk->currentDirectory = directory;
 }

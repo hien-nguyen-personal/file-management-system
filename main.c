@@ -30,7 +30,14 @@ void get_user_input(Disk *disk) {
         } else if (strncmp(input, "OPEN ", 5) == 0) {
 
         } else if (strncmp(input, "DELETE ", 7) == 0) {
+            char *name = strtok(input + 7, " \t\n");
+            char *leftover = strtok(NULL, " \t\n");
 
+            if (name == NULL || leftover != NULL) {
+                printf("Invalid DELETE command.\n");
+            } else {
+                delete_entry(disk, name);
+            }
         } else if (strncmp(input, "CLOSE", 5) == 0) { 
 
         } else if (strncmp(input, "READ ", 5) == 0) {
