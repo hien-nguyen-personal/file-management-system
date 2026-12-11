@@ -27,8 +27,85 @@ void build_free_list(Disk *disk) {
     disk->freeSector = &disk->freeSectors[0];
 }
 
-void set_open_file(Disk *disk, union block *file) {
-    disk->openFile = file;
+void initialize_open_file_state(Disk *disk) {
+    disk->openFile.isOpen = 0;
+    disk->openFile.directorySector = NULL;
+    disk->openFile.entryIndex = -1;
+    disk->openFile.mode = '\0';
+    disk->openFile.position = 0;
+}
+
+int file_is_open(Disk *disk) {
+    return disk->openFile.isOpen;
+}
+
+int file_allows_read(Disk *disk) {
+    return file_is_open(disk) && (disk->openFile.mode == 'I' || disk->openFile.mode == 'U');
+}
+
+int file_allows_write(Disk *disk) {
+    return file_is_open(disk) && (disk->openFile.mode == 'O' || disk->openFile.mode == 'U');
+}
+
+void set_open_file(Disk *disk, union block *directory_sector, int entry_index, char mode, int initial_position) {
+    disk->openFile.isOpen = 1;
+    disk->openFile.directorySector = directory_sector;
+    disk->openFile.entryIndex = entry_index;
+    disk->openFile.mode = mode;
+    disk->openFile.position = initial_position;
+}
+
+void clear_open_file(Disk *disk) {
+    initialize_open_file_state(disk);
+}
+
+union block *get_open_file_directory(Disk *disk) {
+    if (!file_is_open(disk)) {
+        return NULL;
+    }
+
+    return disk->openFile.directorySector;
+}
+
+int get_open_file_entry_index(Disk *disk) {
+    if (!file_is_open(disk)) {
+        return -1;
+    }
+
+    return disk->openFile.entryIndex;
+}
+
+short get_open_file_size(Disk *disk) {
+    union block *directory = get_open_file_directory(disk);
+    int entry_index = get_open_file_entry_index(disk);
+
+    if (directory == NULL || entry_index < 0 || entry_index >= 25) {
+        return -1;
+    }
+
+    return directory->directory.dir[entry_index].size;
+}
+
+int open_file_matches(Disk *disk, union block *directory_sector, int entry_index) {
+    return file_is_open(disk) && disk->openFile.directorySector == directory_sector &&
+           disk->openFile.entryIndex == entry_index;
+}
+
+int get_open_file_position(Disk *disk) {
+    return disk->openFile.position;
+}
+
+void set_open_file_position(Disk *disk, int position) {
+    disk->openFile.position = position;
+}
+
+int move_open_file_position(Disk *disk, int amount) {
+    if (!file_is_open(disk) || amount < 0) {
+        return 0;
+    }
+
+    disk->openFile.position += amount;
+    return 1;
 }
 
 void set_current_directory(Disk *disk, union block *directory) {
@@ -57,8 +134,7 @@ void initialize_disk(Disk *disk) {
     initialize_root_directory(disk); 
     build_free_list(disk);
 
-    disk->openFile = 0;
-    disk->currentPosition = 0;
+    initialize_open_file_state(disk);
 }
 
 int find_free_entry(union block *block) {
