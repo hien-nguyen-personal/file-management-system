@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <string.h>
 #include <stdio.h>
+#include <limits.h>
 
 static void initialize_root_directory(Disk *disk) {
     union block root = create_directory(-1, -1);
@@ -242,6 +243,165 @@ int read_file(Disk *disk, int requested_bytes) {
     }
 
     return bytes_read;
+}
+
+int allocate_file_sector(Disk *disk) {
+    int sector_number = allocate_sector(disk);
+
+    if (sector_number == -1) {
+        return -1;
+    }
+
+    disk->sectors[sector_number] = create_file(0, 0);
+    return sector_number;
+}
+
+int append_file_sector(Disk *disk, int previous_sector) {
+    if (previous_sector <= 0 || previous_sector >= 100) {
+        return -1;
+    }
+
+    int new_sector = allocate_file_sector(disk);
+
+    if (new_sector == -1) {
+        return -1;
+    }
+
+    disk->sectors[previous_sector].data.frwdf = new_sector;
+    disk->sectors[new_sector].data.backf = previous_sector;
+    disk->sectors[new_sector].data.frwdf = 0;
+
+    return new_sector;
+}
+
+int write_file(Disk *disk, const char *data, int requested_bytes) {
+    if (!file_is_open(disk)) {
+        printf("Unable to write, no file is open.\n");
+        return 0;
+    }
+
+    if (!file_allows_write(disk)) {
+        printf("Unable to write, file access is not permitted.\n");
+        return 0;
+    }
+
+    union block *directory_sector = get_open_file_directory(disk);
+    int entry_index = get_open_file_entry_index(disk);
+
+    if (directory_sector == NULL ||
+        entry_index < 0 ||
+        entry_index >= 25) {
+        printf("Unable to write, open-file state is invalid.\n");
+        return 0;
+    }
+
+    int position = get_open_file_position(disk);
+    int original_size = directory_sector->directory.dir[entry_index].size;
+
+    if (position > SHRT_MAX ||
+        requested_bytes > SHRT_MAX - position) {
+        printf("Unable to write, maximum file size exceeded.\n");
+        return 0;
+    }
+
+    int overwrites_existing_data = position < original_size;
+
+    if (directory_sector->directory.dir[entry_index].link == 0) {
+        int first_sector = allocate_file_sector(disk);
+
+        if (first_sector == -1) {
+            printf("Unable to write, no more free sectors.\n");
+            return 0;
+        }
+
+        directory_sector->directory.dir[entry_index].link = first_sector;
+    }
+
+    int sector_number =directory_sector->directory.dir[entry_index].link;
+    int sector_index = position / 504;
+    int offset = position % 504;
+
+    for (int i = 0; i < sector_index; i++) {
+        if (sector_number <= 0 || sector_number >= 100) {
+            printf("Unable to write, file data chain is invalid.\n");
+            return 0;
+        }
+
+        int next_sector = disk->sectors[sector_number].data.frwdf;
+
+        if (next_sector == 0) {
+            next_sector = append_file_sector(disk, sector_number);
+
+            if (next_sector == -1) {
+                printf("Unable to write, no more free sectors.\n");
+                return 0;
+            }
+        }
+
+        sector_number = next_sector;
+    }
+
+    int bytes_written = 0;
+
+    while (bytes_written < requested_bytes) {
+        if (sector_number <= 0 || sector_number >= 100) {
+            printf("Unable to write, file data chain is invalid.\n");
+            break;
+        }
+
+        int available_in_sector = 504 - offset;
+        int remaining_bytes = requested_bytes - bytes_written;
+        int chunk_size = available_in_sector;
+
+        if (chunk_size > remaining_bytes) {
+            chunk_size = remaining_bytes;
+        }
+
+        memcpy(&disk->sectors[sector_number].data.userdata[offset], &data[bytes_written], chunk_size);
+
+        bytes_written += chunk_size;
+        offset = 0;
+
+        if (bytes_written < requested_bytes) {
+            int next_sector =
+                disk->sectors[sector_number].data.frwdf;
+
+            if (next_sector == 0) {
+                next_sector = append_file_sector(disk, sector_number);
+
+                if (next_sector == -1) {
+                    break;
+                }
+            }
+
+            sector_number = next_sector;
+        }
+    }
+
+    move_open_file_position(disk, bytes_written);
+
+    int final_position = position + bytes_written;
+
+    if (final_position > directory_sector->directory.dir[entry_index].size) {
+        directory_sector->directory.dir[entry_index].size =(short) final_position;
+    }
+
+    if (overwrites_existing_data && bytes_written > 0) {
+        printf("Warning: existing bytes have been overwritten.\n");
+    }
+
+    if (bytes_written < requested_bytes) {
+        printf(
+            "Only %d of %d bytes were written.\n",
+            bytes_written,
+            requested_bytes
+        );
+        printf("No more free sectors are available.\n");
+    } else {
+        printf("Successfully wrote %d bytes.\n", bytes_written);
+    }
+
+    return bytes_written;
 }
 
 int find_entry(Disk *disk, const char *name, union block **parent_sector, int *entry_index) {

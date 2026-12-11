@@ -83,7 +83,42 @@ void get_user_input(Disk *disk) {
                 }
             }
         } else if (strncmp(input, "WRITE ", 6) == 0) {
+            char *number_start = input + 6;
+            char *end_pointer = NULL;
 
+            errno = 0;
+
+            long requested_bytes =
+                strtol(number_start, &end_pointer, 10);
+
+            if (errno == ERANGE ||
+                end_pointer == number_start ||
+                requested_bytes <= 0 ||
+                requested_bytes > INT_MAX ||
+                *end_pointer != ' ') {
+                printf("Invalid WRITE byte count.\n");
+            } else {
+                char *data = end_pointer + 1;
+                size_t data_length = strlen(data);
+
+                if (data_length > 0 &&
+                    data[data_length - 1] == '\n') {
+                    data[data_length - 1] = '\0';
+                    data_length--;
+                }
+
+                if (data_length < (size_t)requested_bytes) {
+                    printf(
+                        "WRITE provided fewer data bytes than requested.\n"
+                    );
+                } else {
+                    write_file(
+                        disk,
+                        data,
+                        (int)requested_bytes
+                    );
+                }
+            }
         } else if (strncmp(input, "SEEK ", 5) == 0) {
 
         } else if (strncmp(input, "DIR", 3) == 0) {
