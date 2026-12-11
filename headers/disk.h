@@ -52,8 +52,18 @@ void set_open_file_position(Disk *disk, int position);
 int move_open_file_position(Disk *disk, int amount);
 int open_file(Disk *disk, const char *name, char mode);
 int close_file(Disk *disk);
+
+// Function for reading bytes from a file
 int read_file(Disk *disk, int requested_bytes);
+
+// Function for writing bytes to a file
 int write_file(Disk *disk, const char *data, int requested_bytes);
+
+// Function for changing position in open file via SEEK command
+int seek_file(Disk *disk, int requested_position);
+
+// Function for changing the current directory via CD command
+int change_directory(Disk *disk, const char *name);
 
 // Functions for deletion of a file/subdirectory 
 int find_entry(Disk *disk, const char *name, union block **parent_sector, int *entry_index);

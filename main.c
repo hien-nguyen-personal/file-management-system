@@ -91,11 +91,7 @@ void get_user_input(Disk *disk) {
             long requested_bytes =
                 strtol(number_start, &end_pointer, 10);
 
-            if (errno == ERANGE ||
-                end_pointer == number_start ||
-                requested_bytes <= 0 ||
-                requested_bytes > INT_MAX ||
-                *end_pointer != ' ') {
+            if (errno == ERANGE || end_pointer == number_start || requested_bytes <= 0 || requested_bytes > INT_MAX || *end_pointer != ' ') {
                 printf("Invalid WRITE byte count.\n");
             } else {
                 char *data = end_pointer + 1;
@@ -120,11 +116,35 @@ void get_user_input(Disk *disk) {
                 }
             }
         } else if (strncmp(input, "SEEK ", 5) == 0) {
+            char *number_token = strtok(input + 5, " \t\n");
+            char *leftover = strtok(NULL, " \t\n");
 
+            if (number_token == NULL || leftover != NULL) {
+                printf("Invalid SEEK command.\n");
+            } else {
+                char *end_pointer = NULL;
+                errno = 0;
+
+                long requested_position =
+                    strtol(number_token, &end_pointer, 10);
+
+                if (errno == ERANGE || end_pointer == number_token || *end_pointer != '\0' || requested_position < 0 || requested_position > SHRT_MAX) {
+                    printf("Invalid SEEK position.\n");
+                } else {
+                    seek_file(disk, (int) requested_position);
+                }
+            }
         } else if (strncmp(input, "DIR", 3) == 0) {
             print_directory(disk);
-        } else if (strncmp(input, "CD ", 3) == 0) { 
+        } else if (strncmp(input, "CD ", 3) == 0) {
+            char *name = strtok(input + 3, " \t\n");
+            char *leftover = strtok(NULL, " \t\n");
 
+            if (name == NULL || leftover != NULL || strlen(name) > 8) {
+                printf("Invalid CD command or directory name.\n");
+            } else {
+                change_directory(disk, name);
+            }
         } else if (strncmp(input, "ROOT", 4) == 0) {
             set_root(disk);
         } else { 

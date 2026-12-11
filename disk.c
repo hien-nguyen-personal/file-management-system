@@ -404,6 +404,32 @@ int write_file(Disk *disk, const char *data, int requested_bytes) {
     return bytes_written;
 }
 
+int seek_file(Disk *disk, int requested_position) {
+    if (!file_is_open(disk)) {
+        printf("Unable to seek, no file is open.\n");
+        return 0;
+    }
+
+    short file_size = get_open_file_size(disk);
+
+    if (file_size < 0) {
+        printf("Unable to seek, open-file state is invalid.\n");
+        return 0;
+    }
+
+    if (requested_position < 0 || requested_position > file_size) {
+        printf(
+            "Unable to seek, position must be between 0 and %d.\n",
+            file_size
+        );
+        return 0;
+    }
+
+    set_open_file_position(disk, requested_position);
+    printf("Current position changed to %d.\n", requested_position);
+    return 1;
+}
+
 int find_entry(Disk *disk, const char *name, union block **parent_sector, int *entry_index) {
     union block *directory = disk->currentDirectory;
 
@@ -518,6 +544,37 @@ void delete_entry(Disk *disk, const char *name) {
 
 void set_current_directory(Disk *disk, union block *directory) {
     disk->currentDirectory = directory;
+}
+
+int change_directory(Disk *disk, const char *name) {
+    if (file_is_open(disk)) {
+        printf("Unable to change directory, close the open file first.\n");
+        return 0;
+    }
+
+    union block *directory_sector = NULL;
+    int entry_index = -1;
+
+    if (!find_entry(disk, name, &directory_sector, &entry_index)) {
+        printf("Unable to change directory, directory does not exist.\n");
+        return 0;
+    }
+
+    if (directory_sector->directory.dir[entry_index].type != 'D') {
+        printf("Unable to change directory, entry is not a directory.\n");
+        return 0;
+    }
+
+    int first_sector = directory_sector->directory.dir[entry_index].link;
+
+    if (first_sector <= 0 || first_sector >= 100) {
+        printf("Unable to change directory, directory link is invalid.\n");
+        return 0;
+    }
+
+    set_current_directory(disk, &disk->sectors[first_sector]);
+    printf("Successfully changed directory to %s.\n", name);
+    return 1;
 }
 
 void set_root(Disk *disk) {
@@ -710,8 +767,3 @@ void create_directory_entry(Disk *disk, const char *name) {
     set_directory_entry(directory, 0, 'D', name, child_sector);
     printf("Successfully created subdirectory\n");
 }
-
-
-
-
-
