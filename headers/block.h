@@ -1,7 +1,10 @@
 #ifndef BLOCK_H
 #define BLOCK_H
 
+// Structure to represent block
 union block {
+
+    // Directory entry 
     struct { 
         int back; 
         int frwd; 
@@ -15,6 +18,7 @@ union block {
         } dir[25]; 
     } directory; 
 
+    // File entry
     struct {
         int backf; 
         int frwdf; 
